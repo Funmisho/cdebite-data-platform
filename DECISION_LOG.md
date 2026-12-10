@@ -53,7 +53,7 @@ Each entry has a status (Accepted, Draft or Open), the context, the options cons
 
 ## DL-008: Terraform state backend
 - **Date / status:** 10 Dec 2026, Accepted
-- **Decision:** The storage account holding Terraform state is created once with the Azure CLI, because Terraform cannot create the storage its own state depends on. The commands are kept in the repo, and everything else is provisioned by Terraform.
+- **Decision:** The storage account holding Terraform state is created once with the Azure CLI, because Terraform cannot create the storage its own state depends on. The commands are kept in the repo, and everything else is provisioned by Terraform. State storage account created in switzerlandnorth with blob versioning on and public blob access off; commands kept in infra/bootstrap/bootstrap.sh.
 
 ## Data findings (for the insights section)
 - Promo discounts actually applied are about 10.3-10.5% for all five codes, unlike the sheet (15% or a fixed 5).
