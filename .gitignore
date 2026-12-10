@@ -1,0 +1,16 @@
+.env
+*.env
+.aws/
+*.pem
+*.key
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+__pycache__/
+.venv/
+cdebite-scratch/
+lake/
+*.parquet
+*.xlsx
+logs/
