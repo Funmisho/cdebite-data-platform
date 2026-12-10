@@ -44,10 +44,12 @@ Each entry has a status (Accepted, Draft or Open), the context, the options cons
 - **Open:** courier cost allocation, the definition of "peak", refund treatment.
 
 ## DL-007: How data is loaded into Snowflake
-- **Date / status:** 10 Dec 2026, Open
+- **Date / status:** 10 Dec 2026, Accepted
 - **Options:** External tables over ADLS, or an external stage with a SAS token plus COPY INTO native tables.
-- **Context:** A storage integration needs Azure administrative approval, and the Entra ID returned 401 for this user. Automatic external-table refresh needs Event Grid on top.
-- **Current lean:** SAS stage plus COPY INTO. Final choice and reason: to be filled in.
+- **Context:** A storage integration needs Azure administrative approval (a consent link plus a role assignment), and Entra ID returned 401 for this user. Automatic external-table refresh also needs Event Grid and a notification integration.
+- **Decision:** External stage authenticated with a SAS token, loading with COPY INTO into native raw tables.
+- **Why:** It works without tenant-admin rights, Snowflake keeps a record of which files it has loaded, and native tables query faster than re-reading Azure every time.
+- **Consequences:** The SAS token expires and must be rotated. It is stored as a secret, never in Git. Re-delivered files need an explicit re-load step (see DL-003).
 
 ## DL-008: Terraform state backend
 - **Date / status:** 10 Dec 2026, Accepted
