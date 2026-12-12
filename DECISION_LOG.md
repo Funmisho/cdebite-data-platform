@@ -39,6 +39,7 @@ is stored as blob metadata, not columns. Sheets files (no source file exist) car
 - **Date / status:** 9 Dec 2026, Accepted (validate during build)
 - **Decision:** `users`, `restaurants`, `orders` and `payments` are extracted by `updated_at` with a lookback. `order_items` is loaded through its parent order's `updated_at` (0 items were created after their order's last update, so items are treated as immutable; this is an assumption, since items have no `updated_at`). `couriers` (150 rows, no `updated_at`) is a full snapshot every run, and changes are detected downstream.
 - **Constraints:** The connection is read-only. Credentials come from the SSM parameter `/production/supabase/database/credentials`.
+- verified 2026-12-12: no null updated_at in the four tables
 
 ## DL-006: Net contribution margin definition, v0.1
 - **Date / status:** 10 Dec 2026, Draft
@@ -66,6 +67,7 @@ is stored as blob metadata, not columns. Sheets files (no source file exist) car
 - **Lookback (Option A):** Each run re-extracts and overwrites the last N+1 daily partitions (default N = 2, configurable). Each row version lives in exactly one partition, so partitions never overlap. Late commits are caught, and a rerun overwrites identical files.
 - **Why:** One convention for all sources, no redundancy across folders, and idempotent reruns. No run ids or timestamps appear in paths.
 - **Consequences:** `ds` is a loading key, not a business date. Snapshots are reduced to the latest per key downstream. Postgres `ds` partitions can contain several versions of one row across days, and staging keeps the latest by `updated_at`.
+- first backfill must cover the full updated_at range of each table
 
 ## DL-010: Storage access via account-key SAS tokens (two scoped tokens)
 **Status:** Accepted
