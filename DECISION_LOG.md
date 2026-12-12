@@ -16,6 +16,10 @@ Each entry has a status (Accepted, Draft or Open), the context, the options cons
 - **Why:** It is the source of truth and the audit trail. If transformation logic changes, we can backfill from it.
 - **Consequences:** Duplicates and messy values (for example mixed-case promo codes) stay in raw and are fixed in dbt staging.
 - **Open sub-question:** For the S3 files, do we rewrite them with metadata columns, or copy them untouched and record the metadata elsewhere?
+**Update 2026-12-11 (Draft):** S3 files are copied byte-for-byte to
+`raw/s3/<entity>/ds=<event day>/data.parquet`. Load metadata (source key, ETag, load time)
+is stored as blob metadata, not columns. Sheets files (no source file exist) carry
+`_source_sheet_id`, `_ds`, `_loaded_at` columns (DL-012).
 
 ## DL-003: Partitioning and incremental pattern for S3 events
 - **Date / status:** 9 Dec 2026, Accepted (lookback size N still open)
@@ -54,6 +58,85 @@ Each entry has a status (Accepted, Draft or Open), the context, the options cons
 ## DL-008: Terraform state backend
 - **Date / status:** 10 Dec 2026, Accepted
 - **Decision:** The storage account holding Terraform state is created once with the Azure CLI, because Terraform cannot create the storage its own state depends on. The commands are kept in the repo, and everything else is provisioned by Terraform. State storage account created in switzerlandnorth with blob versioning on and public blob access off; commands kept in infra/bootstrap/bootstrap.sh.
+
+## DL-009: Raw layer path convention and lookback
+- **Date / status:** 11 Dec 2026, Accepted
+- **Decision:** Every source lands at `raw/<source>/<entity>/ds=YYYY-MM-DD/` with one deterministically named file per partition. `ds` is the UTC day and the Airflow logical date.
+- **Meaning of ds:** S3 events = event day. Postgres incremental tables = the day of the row's `updated_at`. Couriers and sheets = snapshot date.
+- **Lookback (Option A):** Each run re-extracts and overwrites the last N+1 daily partitions (default N = 2, configurable). Each row version lives in exactly one partition, so partitions never overlap. Late commits are caught, and a rerun overwrites identical files.
+- **Why:** One convention for all sources, no redundancy across folders, and idempotent reruns. No run ids or timestamps appear in paths.
+- **Consequences:** `ds` is a loading key, not a business date. Snapshots are reduced to the latest per key downstream. Postgres `ds` partitions can contain several versions of one row across days, and staging keeps the latest by `updated_at`.
+
+## DL-010: Storage access via account-key SAS tokens (two scoped tokens)
+**Status:** Accepted
+**Date:** 2026-12-11
+
+**Context:** The pipeline writes to ADLS (`raw` container) and Snowflake reads from it
+(DL-007). Snowflake cannot use a storage integration because that needs Azure admin
+consent, which my Entra access doesn't allow. User delegation SAS is capped at 7 days;
+the project runs to 23 Dec and I want margin.
+
+**Decision:** Two container-level SAS tokens signed with the account key, 30-day expiry
+(expires 2027-01-10):
+- Writer (`racwdl`): pipeline extractors. `d` is needed because DL-009 overwrites partitions.
+- Reader (`rl`): Snowflake stage only.
+Tokens live in a git-ignored `.env` (mode 600); `.env.example` documents the names.
+
+**Verified:** writer upload succeeded; reader upload and delete were blocked; reader list worked.
+
+**Trade-offs / risks:**
+- Account-key SAS can't be revoked individually; the only revocation is rotating the
+  account key, which kills both tokens.
+- Reader token is stored inside Snowflake's stage definition, so its scope matters most:
+  without `w`/`d`, a bad `COPY INTO ... PURGE = TRUE` cannot delete raw files.
+- Shared key access must stay enabled on the account.
+
+**Follow-ups:** rotate the account key after submission; revisit with managed identity or
+a storage integration if admin consent becomes available.
+- Preflight task at the start of the DAG reads `se=` from both tokens in `.env`: warn once
+  when < 7 days remain, fail (retries=0) only when expired, with a message naming the token
+  and pointing to DL-010.
+- Rotating the reader token means updating `.env` AND running `ALTER STAGE` in Snowflake.
+- Rotate the account key after submission (kills both tokens).
+
+## DL-011: Google Sheets access via read-only service account
+**Status:** Accepted
+**Date:** 2026-12-11
+
+**Context:** Airflow must read four Google Sheets unattended. Personal OAuth needs a
+browser approval, can lapse silently, and acts with all of my Drive access.
+
+**Decision:** Service account `cdebite-sheets-reader` with no IAM roles. The four sheets
+(copies in my personal Google account, so snapshots of the originals) are shared with it
+as Viewer. Code uses the `spreadsheets.readonly` scope. The JSON key lives in
+`~/.secrets/` (mode 600), outside the repo, and will be mounted into the container at
+runtime, never baked into the image.
+
+**Notes:** The first project was created under an organisation, whose policy blocked key
+creation. I recreated it with no organisation.
+
+**Trade-offs / risks:** The key has no expiry by default. A leak exposes only four
+read-only sheets. Revocation = delete the key in the Cloud console (account and sharing stay).
+
+**Follow-ups:** Delete the key after submission. Sheets are snapshots, so a changed source
+is not picked up automatically.
+
+## DL-012: Sheets raw layout
+**Status:** Accepted (time-zone question still Open)
+**Date:** 2026-12-11
+
+**Decision:** `raw/sheets/<entity>/ds=<snapshot date UTC>/data.parquet`, overwritten on
+rerun (DL-009). Values stored as returned by the API with UNFORMATTED_VALUE, so dates
+remain serial numbers. Conversion happens in staging. Added columns: `_source_sheet_id`,
+`_ds`, `_loaded_at`.
+
+**Why:** Formatted values depend on display format and locale (e.g. `3:00:00` unpadded
+sorts wrongly as a string). Serials are unambiguous.
+
+**Verified:** row counts 662/240/5/3,472 match the sources; reader token can read them.
+
+**Open:** time zone of shift timestamps (Portugal clocks change 25 Oct 2026); contract
+window join on 16 Oct; refund `order_id` duplicates after normalising.
 
 ## Data findings (for the insights section)
 - Promo discounts actually applied are about 10.3-10.5% for all five codes, unlike the sheet (15% or a fixed 5).
