@@ -4,6 +4,10 @@ terraform {
     azurerm = {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
+    }   
+    snowflake = {
+      source  = "snowflakedb/snowflake"
+      version = "~> 2.0"
     }
   }
 }

@@ -39,7 +39,8 @@ is stored as blob metadata, not columns. Sheets files (no source file exist) car
 - **Date / status:** 9 Dec 2026, Accepted (validate during build)
 - **Decision:** `users`, `restaurants`, `orders` and `payments` are extracted by `updated_at` with a lookback. `order_items` is loaded through its parent order's `updated_at` (0 items were created after their order's last update, so items are treated as immutable; this is an assumption, since items have no `updated_at`). `couriers` (150 rows, no `updated_at`) is a full snapshot every run, and changes are detected downstream.
 - **Constraints:** The connection is read-only. Credentials come from the SSM parameter `/production/supabase/database/credentials`.
-- verified 2026-12-12: no null updated_at in the four tables
+- Verified 2026-12-12: no null updated_at in users, restaurants, orders, payments. Backfills reconciled to source: users 2,000, orders 15,500, payments 17,327, restaurants 120.
+- orphan check: 0 order_items without a parent order
 
 ## DL-006: Net contribution margin definition, v0.1
 - **Date / status:** 10 Dec 2026, Draft
@@ -67,7 +68,7 @@ is stored as blob metadata, not columns. Sheets files (no source file exist) car
 - **Lookback (Option A):** Each run re-extracts and overwrites the last N+1 daily partitions (default N = 2, configurable). Each row version lives in exactly one partition, so partitions never overlap. Late commits are caught, and a rerun overwrites identical files.
 - **Why:** One convention for all sources, no redundancy across folders, and idempotent reruns. No run ids or timestamps appear in paths.
 - **Consequences:** `ds` is a loading key, not a business date. Snapshots are reduced to the latest per key downstream. Postgres `ds` partitions can contain several versions of one row across days, and staging keeps the latest by `updated_at`.
-- first backfill must cover the full updated_at range of each table
+- The first backfill must cover each table's full updated_at range (restaurants 2025-11-05 onward, users from 2026-04-04, orders through 2026-11-01). Sum-equals-source holds only for that initial load, since later runs create older versions of changed rows. Empty days are written as zero-row files so stale partitions get replaced.
 
 ## DL-010: Storage access via account-key SAS tokens (two scoped tokens)
 **Status:** Accepted
@@ -139,6 +140,34 @@ sorts wrongly as a string). Serials are unambiguous.
 
 **Open:** time zone of shift timestamps (Portugal clocks change 25 Oct 2026); contract
 window join on 16 Oct; refund `order_id` duplicates after normalising.
+
+## DL-013: Snowflake identity for Terraform
+**Status:** Accepted
+**Date:** 2026-12-13
+
+**Decision:** Service user `TF_SERVICE`, key-pair auth (no password), roles SYSADMIN
+(databases, schemas, warehouses) and SECURITYADMIN (roles, grants). Private key in
+`~/.secrets/` (mode 600, no passphrase). Two provider aliases in Terraform, one per role.
+Custom roles (LOADER, TRANSFORMER) are granted to SYSADMIN so it can manage their objects.
+Raw tables are created by Terraform; LOADER gets INSERT/SELECT only.
+
+**Risks:** SECURITYADMIN can create users and grant any role except ACCOUNTADMIN, so a
+leaked key is close to full admin. Key has no passphrase.
+
+**Follow-ups:** drop TF_SERVICE or its public key after submission.
+
+## DL-014: Snowflake layout and access design
+**Status:** Accepted
+**Date:** 2026-12-13
+
+**Decision:** Database `CDEBITE`; schemas `RAW`, `STAGING`, `MARTS`; warehouse `CDEBITE_WH` (X-Small, auto-suspend 60 s). Roles `LOADER`, `TRANSFORMER`,
+`REPORTER`, each granted to SYSADMIN. Two service users, one for loading and one for dbt
+(separation of concerns: a dbt bug cannot touch what the loader owns). Core objects in
+Terraform using two provider aliases (SYSADMIN, SECURITYADMIN; DL-013).
+The external stage is created by a script from `.env`, not Terraform, so the SAS token
+never enters Terraform state (DL-007, DL-010). Raw tables are created by Terraform.
+
+**Trade-off:** the stage is outside version control and can drift.
 
 ## Data findings (for the insights section)
 - Promo discounts actually applied are about 10.3-10.5% for all five codes, unlike the sheet (15% or a fixed 5).
