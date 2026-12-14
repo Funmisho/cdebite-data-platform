@@ -53,3 +53,67 @@ resource "snowflake_grant_account_role" "to_sysadmin" {
   role_name        = each.value.name
   parent_role_name = "SYSADMIN"
 }
+
+locals {
+  roles = ["LOADER", "TRANSFORMER", "REPORTER"]
+
+  schema_grants = {
+    loader_raw      = { role = "LOADER",      schema = "RAW",     privs = ["USAGE"] }
+    transformer_raw = { role = "TRANSFORMER", schema = "RAW",     privs = ["USAGE"] }
+    transformer_stg = { role = "TRANSFORMER", schema = "STAGING", privs = ["USAGE", "CREATE TABLE", "CREATE VIEW"] }
+    transformer_mrt = { role = "TRANSFORMER", schema = "MARTS",   privs = ["USAGE", "CREATE TABLE", "CREATE VIEW"] }
+    reporter_mrt    = { role = "REPORTER",    schema = "MARTS",   privs = ["USAGE"] }
+  }
+
+  future_grants = {
+    loader_raw_tables  = { role = "LOADER",      schema = "RAW",   type = "TABLES", privs = ["SELECT", "INSERT"] }
+    trans_raw_tables   = { role = "TRANSFORMER", schema = "RAW",   type = "TABLES", privs = ["SELECT"] }
+    report_mrt_tables  = { role = "REPORTER",    schema = "MARTS", type = "TABLES", privs = ["SELECT"] }
+    report_mrt_views   = { role = "REPORTER",    schema = "MARTS", type = "VIEWS",  privs = ["SELECT"] }
+  }
+}
+
+resource "snowflake_grant_privileges_to_account_role" "warehouse" {
+  provider          = snowflake.secadmin
+  for_each          = toset(local.roles)
+  account_role_name = snowflake_account_role.roles[each.key].name
+  privileges        = ["USAGE"]
+  on_account_object {
+    object_type = "WAREHOUSE"
+    object_name = snowflake_warehouse.cdebite_wh.name
+  }
+}
+
+resource "snowflake_grant_privileges_to_account_role" "database" {
+  provider          = snowflake.secadmin
+  for_each          = toset(local.roles)
+  account_role_name = snowflake_account_role.roles[each.key].name
+  privileges        = ["USAGE"]
+  on_account_object {
+    object_type = "DATABASE"
+    object_name = snowflake_database.cdebite.name
+  }
+}
+
+resource "snowflake_grant_privileges_to_account_role" "schema" {
+  provider          = snowflake.secadmin
+  for_each          = local.schema_grants
+  account_role_name = snowflake_account_role.roles[each.value.role].name
+  privileges        = each.value.privs
+  on_schema {
+    schema_name = "\"${snowflake_database.cdebite.name}\".\"${snowflake_schema.layers[each.value.schema].name}\""
+  }
+}
+
+resource "snowflake_grant_privileges_to_account_role" "future" {
+  provider          = snowflake.secadmin
+  for_each          = local.future_grants
+  account_role_name = snowflake_account_role.roles[each.value.role].name
+  privileges        = each.value.privs
+  on_schema_object {
+    future {
+      object_type_plural = each.value.type
+      in_schema          = "\"${snowflake_database.cdebite.name}\".\"${snowflake_schema.layers[each.value.schema].name}\""
+    }
+  }
+}
