@@ -158,16 +158,49 @@ leaked key is close to full admin. Key has no passphrase.
 
 ## DL-014: Snowflake layout and access design
 **Status:** Accepted
-**Date:** 2026-12-13
+**Date:** 2026-12-14
 
-**Decision:** Database `CDEBITE`; schemas `RAW`, `STAGING`, `MARTS`; warehouse `CDEBITE_WH` (X-Small, auto-suspend 60 s). Roles `LOADER`, `TRANSFORMER`,
+**Decision:** Database `CDEBITE`; schemas `RAW`, `STAGING`, `MARTS` (same names as the lake
+layers). Warehouse `CDEBITE_WH` (X-Small, auto-suspend 60 s). Roles `LOADER`, `TRANSFORMER`,
 `REPORTER`, each granted to SYSADMIN. Two service users, one for loading and one for dbt
-(separation of concerns: a dbt bug cannot touch what the loader owns). Core objects in
-Terraform using two provider aliases (SYSADMIN, SECURITYADMIN; DL-013).
-The external stage is created by a script from `.env`, not Terraform, so the SAS token
-never enters Terraform state (DL-007, DL-010). Raw tables are created by Terraform.
+(separation of concerns). Terraform manages: database, schemas, warehouse, roles, role grants
+and privilege grants, including future grants (26 resources, 2 applies).
+Not in Terraform, created by script: the external stage (so the SAS token never enters
+Terraform state, DL-007/DL-010) and the raw tables (schema evolution adds columns outside
+Terraform, which would otherwise show as drift; see DL-015).
 
-**Trade-off:** the stage is outside version control and can drift.
+**Verified:** 11 + 15 resources applied, 0 destroyed; objects checked in Snowsight; stage lists
+files; token masked in query history.
+
+**Trade-offs:** stage and raw tables are outside version control and can drift. Scripts are
+committed, so they can be rebuilt.
+
+## DL-015: Raw tables in Snowflake and schema-change policy
+**Status:** Draft
+**Date:** 2026-12-14
+
+**Decision:** One table per entity in `CDEBITE.RAW` (12 tables), created by script from
+INFER_SCHEMA, owned by SYSADMIN. Numeric columns keep the inferred scale but use precision 38,
+because precision in the parquet files varies with each day's values. All raw timestamps are
+UTC (stored as TIMESTAMP_NTZ). Every table gets `_SF_SOURCE_FILE` and `_SF_LOADED_AT`; `ds` comes
+from the file path for sources without a `_ds` column (S3).
+Columns are matched by name (`MATCH_BY_COLUMN_NAME`), not position.
+
+**Schema-change policy:** new column = load succeeds, schema evolves, alert; removed or
+renamed column = load fails loudly; type change = load fails loudly. Schema evolution is
+enabled per table; the loading role needs EVOLVE SCHEMA or OWNERSHIP, and enabling it needs
+OWNERSHIP or ALTER (confirmed in Snowflake docs 2026-12-14).
+
+**Load pattern:** per ds, in one transaction: delete that ds's rows, then COPY INTO.
+Reason: rewritten files may be skipped as already loaded, and FORCE = TRUE alone would
+duplicate surviving rows and leave stale ones.
+
+**Resolved:** EVOLVE SCHEMA is granted per table by the creation script (not as a
+future grant). `event_properties` (app_events) stays VARCHAR in raw, because converting to
+VARIANT at load would fail the load on malformed JSON, and ON_ERROR = CONTINUE would silently
+drop rows. It is parsed with TRY_PARSE_JSON in staging, with a flag and a dbt test.
+**Still open:** whether a rewritten file at the same path is skipped (to test); the timestamp
+check against Postgres.
 
 ## Data findings (for the insights section)
 - Promo discounts actually applied are about 10.3-10.5% for all five codes, unlike the sheet (15% or a fixed 5).
