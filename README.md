@@ -2,7 +2,6 @@
 
 A data platform for **CDEBite**, a Lisbon-based on-demand food delivery company. It unifies transactional, event and spreadsheet data into a modelled Snowflake warehouse, orchestrated with Airflow, provisioned with Terraform and packaged with Docker.
 
-**Author:** Akinmi Oluwabukunmi Ebenezer ([@Funmisho](https://github.com/Funmisho))
 
 ## Status
 
