@@ -73,6 +73,16 @@ locals {
   }
 }
 
+variable "dbt_svc_public_key"    { type = string }
+variable "loader_svc_public_key" { type = string }
+
+locals {
+  service_users = {
+    DBT_SVC    = { role = "TRANSFORMER", key = var.dbt_svc_public_key }
+    LOADER_SVC = { role = "LOADER",      key = var.loader_svc_public_key }
+  }
+}
+
 resource "snowflake_grant_privileges_to_account_role" "warehouse" {
   provider          = snowflake.secadmin
   for_each          = toset(local.roles)
@@ -116,4 +126,21 @@ resource "snowflake_grant_privileges_to_account_role" "future" {
       in_schema          = "\"${snowflake_database.cdebite.name}\".\"${snowflake_schema.layers[each.value.schema].name}\""
     }
   }
+}
+
+resource "snowflake_service_user" "svc" {
+  provider          = snowflake.secadmin
+  for_each          = local.service_users
+  name              = each.key
+  default_role      = each.value.role
+  default_warehouse = snowflake_warehouse.cdebite_wh.name
+  rsa_public_key    = each.value.key
+}
+
+# UNVERIFIED: check the docs that snowflake_grant_account_role accepts user_name in your version
+resource "snowflake_grant_account_role" "svc" {
+  provider  = snowflake.secadmin
+  for_each  = local.service_users
+  role_name = snowflake_account_role.roles[each.value.role].name
+  user_name = snowflake_service_user.svc[each.key].name
 }

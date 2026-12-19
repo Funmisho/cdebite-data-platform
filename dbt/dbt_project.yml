@@ -1,0 +1,12 @@
+name: cdebite
+version: '1.0.0'
+profile: cdebite
+model-paths: ["models"]
+models:
+  cdebite:
+    staging:
+      +schema: STAGING
+      +materialized: view
+    marts:
+      +schema: MARTS
+      +materialized: table
