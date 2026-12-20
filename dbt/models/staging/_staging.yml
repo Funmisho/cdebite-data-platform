@@ -1,0 +1,53 @@
+version: 2
+models:
+  - name: stg_orders
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: order_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [placed, preparing, picked_up, delivered, cancelled]
+  - name: stg_users
+    columns: [{name: user_id, data_tests: [unique, not_null]}]
+  - name: stg_restaurants
+    columns: [{name: restaurant_id, data_tests: [unique, not_null]}]
+  - name: stg_order_items
+    columns:
+      - {name: order_item_id, data_tests: [unique, not_null]}
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: "ref('stg_orders')", field: order_id}}
+  - name: stg_payments
+    columns:
+      - {name: payment_id, data_tests: [unique, not_null]}
+      - name: order_id
+        data_tests:
+          - relationships: {arguments: {to: "ref('stg_orders')", field: order_id}}
+  - name: stg_couriers
+    columns: [{name: courier_id, data_tests: [unique, not_null]}]
+  - name: stg_app_events
+    columns:
+      - {name: event_id, data_tests: [unique, not_null]}
+      - name: has_valid_properties
+        data_tests: [{accepted_values: {arguments: {values: [true]}}}]
+  - name: stg_driver_gps_pings
+    columns: [{name: ping_id, data_tests: [unique, not_null]}]
+  - name: stg_support_refunds
+    columns:
+      - {name: ticket_id, data_tests: [unique, not_null]}
+      - name: order_id
+        data_tests:
+          - relationships: {arguments: {to: "ref('stg_orders')", field: order_id}, config: {severity: warn}}
+  - name: stg_commission_contracts
+    columns:
+      - {name: contract_id, data_tests: [unique, not_null]}
+      - name: restaurant_id
+        data_tests:
+          - relationships: {arguments: {to: "ref('stg_restaurants')", field: restaurant_id}}
+  - name: stg_marketing_promos
+    columns: [{name: campaign_promo_id, data_tests: [unique, not_null]}]
+  - name: stg_courier_shifts
+    columns: [{name: shift_id, data_tests: [unique, not_null]}]

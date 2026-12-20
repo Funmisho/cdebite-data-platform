@@ -1,0 +1,18 @@
+version: 2
+sources:
+  - name: raw
+    database: CDEBITE
+    schema: RAW
+    tables:
+      - name: users
+      - name: restaurants
+      - name: orders
+      - name: order_items
+      - name: payments
+      - name: couriers
+      - name: app_events
+      - name: driver_gps_pings
+      - name: support_refunds_disputes
+      - name: restuarant_commission_contracts   # typo is in the source, kept on purpose
+      - name: marketing_campaigns_promos
+      - name: courier_shifts_incentives
