@@ -1,0 +1,13 @@
+version: 2
+models:
+  - name: fct_order_margin
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: contract_id
+        data_tests: [not_null]
+      - name: margin_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [calculated, excluded_cancelled, pending_in_flight]
