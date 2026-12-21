@@ -1,0 +1,14 @@
+.git
+.env
+.venv
+.secrets
+*.p8
+*.json
+*.tfvars
+*.tfstate*
+tfplan
+infra/
+logs/
+dbt/target/
+dbt/logs/
+__pycache__/
