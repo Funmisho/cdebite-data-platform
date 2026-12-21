@@ -14,7 +14,7 @@ SHEETS = {
     "courier_shifts_incentives": "1UZrHEDg__B9NUKpdubOuxwyyBPq8DJZpLsNWK3i-tmU",
 }
 now = dt.datetime.now(dt.timezone.utc)
-ds = sys.argv[1] if len(sys.argv) > 1 else now.strftime("%Y-%m-%d")
+ds = dt.date.fromisoformat(sys.argv[1]).isoformat() if len(sys.argv) > 1 else now.strftime("%Y-%m-%d")
 
 creds = service_account.Credentials.from_service_account_file(
     KEY, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])

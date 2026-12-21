@@ -6,19 +6,14 @@ ACCOUNT = "XRTTWXX-NF83026"
 
 
 def connect():
-    """One connection, role LOADER, autocommit off. Switch to LOADER_SVC later."""
+    """Log in as LOADER_SVC: its default role is LOADER"""
     key = serialization.load_pem_private_key(
-        open(os.path.expanduser("~/.secrets/snowflake_tf_key.p8"), "rb").read(), password=None)
+        open(os.path.expanduser("~/.secrets/loader_svc_key.p8"), "rb").read(), password=None)
     der = key.private_bytes(serialization.Encoding.DER,
         serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-    conn = snowflake.connector.connect(
-        account=ACCOUNT, user="TF_SERVICE", private_key=der, role="SYSADMIN",
+    return snowflake.connector.connect(
+        account=ACCOUNT, user="LOADER_SVC", private_key=der, role="LOADER",
         warehouse="CDEBITE_WH", database="CDEBITE", schema="RAW", autocommit=False)
-    cur = conn.cursor()
-    cur.execute("USE ROLE LOADER")
-    cur.close()
-    return conn
-
 
 def load_partition(conn, src, ent, ds):
     """Replace one partition. Returns rows loaded. Rolls back and raises on any problem."""

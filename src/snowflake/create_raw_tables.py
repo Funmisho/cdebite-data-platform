@@ -65,7 +65,7 @@ try:
             table = ent.upper()
             cur.execute(f"CREATE TABLE IF NOT EXISTS {table} ({ddl_cols})")
             cur.execute(f"ALTER TABLE {table} SET ENABLE_SCHEMA_EVOLUTION = TRUE")
-            cur.execute(f"GRANT EVOLVE SCHEMA ON TABLE {table} TO ROLE LOADER")
+            cur.execute(f"GRANT EVOLVE SCHEMA, DELETE ON TABLE {table} TO ROLE LOADER")
             print(f"{table}: {len(cols)} inferred columns ({len(ddl_parts)} total)")
  
         n = len(cur.execute("SHOW TABLES IN SCHEMA CDEBITE.RAW").fetchall())

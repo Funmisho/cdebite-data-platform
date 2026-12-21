@@ -51,14 +51,18 @@ def main():
     ap.add_argument("--source")
     ap.add_argument("--entity")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--from", dest="ds_from")   # YYYY-MM-DD, inclusive
+    ap.add_argument("--to", dest="ds_to")       # YYYY-MM-DD, inclusive
     args = ap.parse_args()
 
     conn = connect()
     try:
         parts = discover(conn)
         todo = [p for p in parts
-                if (not args.source or p[0] == args.source)
-                and (not args.entity or p[1] == args.entity)]
+            if (not args.source or p[0] == args.source)
+            and (not args.entity or p[1] == args.entity)
+            and (not args.ds_from or p[2] >= args.ds_from)
+            and (not args.ds_to or p[2] <= args.ds_to)]
 
         counts = defaultdict(int)
         for s, e, _ in todo:
