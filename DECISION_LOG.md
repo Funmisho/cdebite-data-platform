@@ -29,7 +29,7 @@ is stored as blob metadata, not columns. Sheets files (no source file exist) car
 - **Open:** value of N (configurable).
 
 ## DL-004: De-duplication rule for retried events
-- **Date / status:** 9 Dec 2026, Open
+- **Date / status:** 9 Dec 2026, Accepted
 - **Evidence:** 832 duplicate `ping_id`s in 80,073 GPS rows (about 1%), all within the same folder, differing only in `received_at`.
 - **Options:** Keep earliest `received_at` (first time the platform saw the ping) or latest (a retry may carry corrected fields).
 - **Current lean:** Latest, because retries can carry corrected data. Counter-evidence: payloads here are identical, so the choice only affects `received_at`; earliest was recommended for GPS.
@@ -48,6 +48,19 @@ is stored as blob metadata, not columns. Sheets files (no source file exist) car
 - **Assumptions:** The platform funds discounts (the contracts sheet has no discount-sharing term). Commission applies to the pre-discount subtotal. The delivery fee is platform revenue. Gateway fees are excluded (not in the data). The onboarding fee is a one-off at restaurant level, not per order.
 - **Order eligibility:** Delivered orders with a successful payment are counted. Cancelled orders (only failed payments, never captured) are excluded. In-flight orders (placed, preparing, picked_up) are pending until delivered. Every order stays in the fact table with a `margin_status` and reason so totals reconcile to source.
 - **Open:** courier cost allocation, the definition of "peak", refund treatment.
+Courier cost: shifts cannot be matched to orders by time in this data (19% of delivered orders
+fall inside a shift for their courier at any offset from -2 to +2 hours; 74% fall on a day the
+courier had a shift). Rule: a courier's total shift cost (hours x base_hourly_rate) over the
+period is spread evenly across that courier's delivered orders. Cost of couriers with no delivered
+orders is unallocated and reported. Peak bonus is excluded ("peak" undefined). Limitation: this
+cannot explain cost by hour or by shift.
+Status 2026-12-20: Draft, implemented in fct_order_margin (grain: one row per order, 15,500).
+Delivered 12,402 / cancelled 1,098 / in flight 2,000. Platform revenue 207,157; approved refunds
+13,592; allocated courier cost 291,888 (equals total shift cost); net margin -98,324.
+Courier cost uses a whole-period rule because shifts cannot be matched to orders by time
+(19% inside a shift at any offset of -2 to +2 h). Pending refunds are shown, not deducted.
+Commission contract chosen by placed_at (UTC) against whole-day windows; Lisbon-time boundary
+effect on 16/17 Oct not corrected. Open: cost unit, peak bonus excluded, payment-success filter.
 
 ## DL-007: How data is loaded into Snowflake
 - **Date / status:** 10 Dec 2026, Accepted
@@ -202,6 +215,36 @@ drop rows. It is parsed with TRY_PARSE_JSON in staging, with a flag and a dbt te
 **Still open:** whether a rewritten file at the same path is skipped (to test); the timestamp
 check against Postgres.
 
+### Addendum 2026-12-16: loader guards (Draft)
+Before any DELETE, LIST must find a non-empty parquet file at the partition path. After COPY,
+every result row must have status LOADED and errors_seen = 0, and the rows in the table for that
+source file must equal rows loaded. A zero-row file is valid.
+Verified: postgres orders 2026-10-15 (511 deleted, 511 reloaded); postgres restaurants
+2026-11-09 (zero-row file, LOADED, 0 rows); postgres orders 2026-11-15 (no file, aborted
+before delete); s3 app_events 2026-10-01 first load (2,499 rows, to be reconciled).
+Limitation: the guard proves the table matches what COPY read, not that the file matches the
+source, so an unexpectedly empty file passes.
+Not yet verified: S3 and Sheets reruns, whether a rewritten file at the same path is skipped.
+### Addendum 2026-12-16: full raw load (Draft)
+load_all.py discovered 742 partitions in the lake (12 entities) and loaded them one transaction
+each; exit code 0. Table counts match source totals for all 10 tables that have one (users 2,000;
+restaurants 120; orders 15,500; order_items 38,754; payments 17,327; couriers 150; refunds 662;
+contracts 240; promos 5; shifts 3,472). app_events (77,490) and driver_gps_pings (80,073) have no
+source total yet.
+app_events checks: 15,500 sessions, one order_placed each, ids unique. 10 missing events belong to
+5 sessions that start before the first partition.
+Still open: timestamp check vs Postgres; rewritten-file skip behaviour; GPS dedupe (DL-004).
+### Addendum 2026-12-16: timestamp check (Draft)
+Postgres orders.placed_at is timestamptz (session TimeZone UTC); order 1bba4142... is 2026-10-01
+00:00:12 UTC in both systems. All 15,500 orders match their order_placed event to 0 seconds.
+Raw timestamps for orders and app_events are UTC. Not covered: Sheets timestamps (DL-012).
+Rerun check: app_events 10-01 and 10-02 loaded twice, 77,490 rows and ids unique afterwards.
+
+
+DL-016: dbt engine (Accepted). Classic dbt-core 1.12.8 + dbt-snowflake 1.12.6, pinned in
+requirements-dbt.txt and installed in an isolated virtualenv in the image. The local dbt 2.0.20 was
+dropped for uniformity. All 54 nodes (12 views, 1 table, 41 tests) passed on 2026-12-21.
+
 ## Data findings (for the insights section)
 - Promo discounts actually applied are about 10.3-10.5% for all five codes, unlike the sheet (15% or a fixed 5).
 - 1,098 cancelled orders (about 7%) had only failed payments, yet all had `preparing_at` set.
@@ -209,3 +252,16 @@ check against Postgres.
 - 1,454 delivered orders needed a payment retry (about 12%).
 - `app_events` day 1 shows one complete journey per order and no abandoned sessions. Verify across the month before drawing funnel conclusions.
 - Supabase credentials are stored as a plain `String` SSM parameter, not a `SecureString`.
+- app_events per-day counts are 500 ±1 per event type (10-01: app_opened 499; 10-02: 501/500/499/500/501); ids unique; timestamps stay inside their UTC day. Full month pending.
+- `app_events`: 77,490 rows over 31 days; one journey (5 events, 2 min apart in samples checked) per
+  order, linked by `session_id`; `order_id` is set only on `order_placed`. Daily counts of the other
+  four events vary 492-505 and the month is 10 events short (app_opened -5, restaurant_viewed -2,
+  item_added -2, checkout_started -1). Likely cause: journeys crossing midnight are split across
+  day partitions, and steps before 2026-10-01 00:00 are not in the lake. To confirm with a
+  per-session count. Funnel is measured per session, not from daily counts.
+- `app_events`: 15,500 sessions, each with exactly one order_placed (linked by session_id; order_id set
+  only on order_placed). 15,495 complete (5 events); 5 sessions starting in the first 75 minutes of
+  1 Oct are missing 10 early steps in total, which fall before the first partition. Event ids unique.
+  No abandoned sessions exist, so funnel drop-off cannot be measured from this source.
+  Every delivered order has exactly one succeeded payment; cancelled orders have none. All 2,000 in-flight orders also have a succeeded payment, so they are stuck after payment, spread evenly across the month.
+Courier cost exceeds platform revenue (291,888 vs 207,157) under the whole-period allocation rule. Shifts cannot be matched to orders by time, so treat this as an upper estimate.

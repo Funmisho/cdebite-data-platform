@@ -6,7 +6,7 @@ from googleapiclient.discovery import build
 from azure.storage.blob import ContainerClient
 
 load_dotenv()
-KEY = os.path.expanduser("~/.secrets/cdebite-sheets-reader.json")
+KEY = os.path.expanduser(os.environ.get("GOOGLE_SHEETS_KEY_PATH", "~/.secrets/cdebite-sheets-reader.json"))
 SHEETS = {
     "support_refunds_disputes": "1qOAAlUoMxD8oJghAtBecSWnoCiDBreaD_QdP2yVbeQU",
     "restuarant_commission_contracts": "15CmYnXKZhpogT1KkQhrlhehShIDxnBhpNmGj6hXeUTM",

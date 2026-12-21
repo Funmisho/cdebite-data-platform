@@ -8,7 +8,9 @@ ACCOUNT = "XRTTWXX-NF83026"
 def connect():
     """Log in as LOADER_SVC: its default role is LOADER"""
     key = serialization.load_pem_private_key(
-        open(os.path.expanduser("~/.secrets/loader_svc_key.p8"), "rb").read(), password=None)
+        open(os.path.expanduser(os.environ.get("LOADER_PRIVATE_KEY_PATH", "~/.secrets/loader_svc_key.p8")), "rb").read(),
+        password=None,
+    )
     der = key.private_bytes(serialization.Encoding.DER,
         serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
     return snowflake.connector.connect(
