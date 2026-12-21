@@ -15,6 +15,7 @@ x-airflow-common: &airflow-common
     AIRFLOW__SMTP__SMTP_STARTTLS: 'false'
     AIRFLOW__SMTP__SMTP_SSL: 'false'
     AIRFLOW__SMTP__SMTP_MAIL_FROM: airflow@cdebite.local
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
     DBT_PRIVATE_KEY_PATH: /run/keys/dbt_svc_key.p8
     LOADER_PRIVATE_KEY_PATH: /run/keys/loader_svc_key.p8
     GOOGLE_SHEETS_KEY_PATH: /run/keys/cdebite-sheets-reader.json

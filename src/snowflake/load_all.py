@@ -105,9 +105,11 @@ def main():
             note = "no expected value" if exp is None else ("OK" if n == exp else f"MISMATCH expected {exp}")
             if exp is not None and n != exp:
                 problems = True
-            if not args.source and not args.entity and n != loaded[table]:
+            if n != loaded[table]:
                 note += f" | table {n} != loaded this run {loaded[table]}"
-                problems = True
+                full_run = not (args.source or args.entity or args.ds_from or args.ds_to)
+                if full_run:
+                    problems = True
             print(f"  {table}: {n} ({note})")
         cur.close()
 

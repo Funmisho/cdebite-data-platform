@@ -241,7 +241,7 @@ Raw timestamps for orders and app_events are UTC. Not covered: Sheets timestamps
 Rerun check: app_events 10-01 and 10-02 loaded twice, 77,490 rows and ids unique afterwards.
 
 
-DL-016: dbt engine (Accepted). Classic dbt-core 1.12.8 + dbt-snowflake 1.12.6, pinned in
+## DL-016: dbt engine (Accepted). Classic dbt-core 1.12.8 + dbt-snowflake 1.12.6, pinned in
 requirements-dbt.txt and installed in an isolated virtualenv in the image. The local dbt 2.0.20 was
 dropped for uniformity. All 54 nodes (12 views, 1 table, 41 tests) passed on 2026-12-21.
 
