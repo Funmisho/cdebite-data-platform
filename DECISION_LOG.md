@@ -245,6 +245,13 @@ Rerun check: app_events 10-01 and 10-02 loaded twice, 77,490 rows and ids unique
 requirements-dbt.txt and installed in an isolated virtualenv in the image. The local dbt 2.0.20 was
 dropped for uniformity. All 54 nodes (12 views, 1 table, 41 tests) passed on 2026-12-21.
 
+## DL-017: Airflow runtime and alerting
+**Status:** Accepted
+- **Decision:** Docker Compose, LocalExecutor, Airflow 3.0.6. All services share one JWT secret from .env. Failure emails go to Mailpit through a DAG callback. Sheets and couriers take a snapshot-date parameter.
+- **Why:** Small workload, no secrets needed for email, and replays keep raw totals stable.
+- **Evidence:** End-to-end run green; repeat runs for 2026-10-15 gave identical counts and mart fingerprint; a real task failure sent an alert.
+- **Consequences:** Single-machine setup. A real mail server needs code changes.
+
 ## Data findings (for the insights section)
 - Promo discounts actually applied are about 10.3-10.5% for all five codes, unlike the sheet (15% or a fixed 5).
 - 1,098 cancelled orders (about 7%) had only failed payments, yet all had `preparing_at` set.
