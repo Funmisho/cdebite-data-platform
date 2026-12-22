@@ -1,13 +1,13 @@
 import os
 import smtplib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from urllib.parse import parse_qs
 
-from airflow.sdk import DAG
 from airflow.models.param import Param
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.providers.standard.operators.python import PythonOperator
+from airflow.sdk import DAG
 
 SRC = "/opt/airflow/project/src"
 PY = "/home/airflow/venvs/pipeline/bin/python"
@@ -32,14 +32,14 @@ def send_alert(context):
 
 
 def check_sas():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for name in ("ADLS_SAS_WRITER", "ADLS_SAS_READER"):
         se = parse_qs(os.environ[name].lstrip("?")).get("se")  # expiry inside the token
         if not se:
             raise ValueError(f"{name}: no expiry found")
-        expiry = datetime.fromisoformat(se[0].replace("Z", "+00:00"))
+        expiry = datetime.fromisoformat(se[0])
         if expiry.tzinfo is None:
-            expiry = expiry.replace(tzinfo=timezone.utc)
+            expiry = expiry.replace(tzinfo=UTC)
         if expiry <= now:
             raise ValueError(f"{name} expired on {expiry:%Y-%m-%d}")
         if expiry - now < timedelta(days=7):
@@ -55,8 +55,8 @@ def run_script(task_id, folder, command):
 with DAG(
     dag_id="cdebite_daily",
     schedule="@daily",
-    start_date=datetime(2026, 10, 1, tzinfo=timezone.utc),
-    end_date=datetime(2026, 10, 31, tzinfo=timezone.utc),
+    start_date=datetime(2026, 10, 1, tzinfo=UTC),
+    end_date=datetime(2026, 10, 31, tzinfo=UTC),
     catchup=False,
     max_active_runs=1,
     max_active_tasks=3,

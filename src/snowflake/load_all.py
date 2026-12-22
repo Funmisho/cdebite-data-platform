@@ -1,4 +1,7 @@
-import argparse, re, sys, time
+import argparse
+import re
+import sys
+import time
 from collections import defaultdict
 from datetime import date, timedelta
 
@@ -87,7 +90,7 @@ def main():
                 loaded[e.upper()] += n
                 consecutive = 0
                 print(f"[{i}/{len(todo)}] OK   {s}/{e}/ds={d} rows={n} ({time.time()-t0:.1f}s)")
-            except Exception as ex:
+            except Exception as ex:     # noqa: BLE001 - collected, script exits non-zero
                 consecutive += 1
                 failures.append((s, e, d, str(ex)[:300]))
                 print(f"[{i}/{len(todo)}] FAIL {s}/{e}/ds={d}: {str(ex)[:300]}")

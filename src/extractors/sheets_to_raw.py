@@ -1,9 +1,13 @@
-import io, os, sys, datetime as dt
+import datetime as dt
+import io
+import os
+import sys
+
 import pandas as pd
+from azure.storage.blob import ContainerClient
 from dotenv import load_dotenv
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
-from azure.storage.blob import ContainerClient
 
 load_dotenv()
 KEY = os.path.expanduser(os.environ.get("GOOGLE_SHEETS_KEY_PATH", "~/.secrets/cdebite-sheets-reader.json"))
@@ -13,7 +17,7 @@ SHEETS = {
     "marketing_campaigns_promos": "16eyCYP6HZAQ26ozzJebnn13LJ4c_7KrypFTWTfr7bAM",
     "courier_shifts_incentives": "1UZrHEDg__B9NUKpdubOuxwyyBPq8DJZpLsNWK3i-tmU",
 }
-now = dt.datetime.now(dt.timezone.utc)
+now = dt.datetime.now(dt.UTC)
 ds = dt.date.fromisoformat(sys.argv[1]).isoformat() if len(sys.argv) > 1 else now.strftime("%Y-%m-%d")
 
 creds = service_account.Credentials.from_service_account_file(

@@ -1,7 +1,10 @@
-import os, sys, datetime as dt
+import datetime as dt
+import os
+import sys
+
 import boto3
-from dotenv import load_dotenv
 from azure.storage.blob import ContainerClient
+from dotenv import load_dotenv
 
 load_dotenv(".env")
 BUCKET = "cde-capstone-project"
@@ -25,7 +28,7 @@ def copy_day(entity, d):
         path, body, overwrite=True,
         metadata={"source_key": obj["Key"].replace("=", "_"),  # metadata values must be simple ASCII
                   "source_etag": obj["ETag"].strip('"'),
-                  "loaded_at": dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")})
+                  "loaded_at": dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")})
     size = lake.get_blob_client(path).get_blob_properties().size
     assert size == obj["Size"], f"size mismatch {size} != {obj['Size']}"
     print(f"{entity} ds={d}: {size} bytes -> {path}")
@@ -42,7 +45,7 @@ while d <= end:
     for e in ENTITIES:
         try:
             copy_day(e, d)
-        except Exception as err:
+        except Exception as err:    # noqa: BLE001 - collected, script exits non-zero
             failures.append((e, d.isoformat(), str(err)))
     d += dt.timedelta(days=1)
 

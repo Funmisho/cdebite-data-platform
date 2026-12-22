@@ -1,11 +1,13 @@
 import os
+
 import snowflake.connector
 from cryptography.hazmat.primitives import serialization
 from dotenv import load_dotenv
 
 load_dotenv(".env")
-key = serialization.load_pem_private_key(
-    open(os.path.expanduser("~/.secrets/snowflake_tf_key.p8"), "rb").read(), password=None)
+key_path = os.path.expanduser("~/.secrets/snowflake_tf_key.p8")
+with open(key_path, "rb") as f:
+    key = serialization.load_pem_private_key(f.read(), password=None)
 der = key.private_bytes(serialization.Encoding.DER,
     serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
 
