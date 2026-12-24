@@ -30,6 +30,32 @@ CDEBite's data is split across disconnected tools, which hides key answers from 
 | Terraform | Reproducible infrastructure, remote state in Azure Blob |
 | Docker and GitHub Actions | One image, linted, built and pushed automatically |
 
+## Project structure
+ 
+```
+cdebite-data-platform/
+├── .github/workflows/             # ci.yml (lint), cd.yml (build and push)
+├── infra/
+│   ├── bootstrap/bootstrap.sh     # one-time Terraform state storage
+│   └── terraform/                 # lake, Snowflake database, roles, grants, service users
+├── src/
+│   ├── extractors/                # s3_to_raw.py, postgres_to_raw.py, sheets_to_raw.py
+│   └── snowflake/                 # create_stage.py, create_raw_tables.py,
+│                                  # load_partition.py, load_all.py
+├── dbt/
+│   ├── models/staging/            # 12 staging models, sources, tests
+│   ├── models/marts/              # fct_order_margin
+│   ├── macros/                    # generate_schema_name
+│   └── tests/                     # reconciliation tests
+├── airflow/dags/                  # cdebite_daily.py
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt               # extractors and loader
+├── requirements-dbt.txt           # dbt, installed in a separate environment
+├── DECISION_LOG.md                # design decisions and their status
+└── .env.example
+```
+
 ## How it works
 
 The `cdebite_daily` DAG runs a token check, extracts each source, loads Snowflake, then runs `dbt build`.
@@ -107,17 +133,6 @@ Airflow: http://localhost:8080. Alert inbox: http://localhost:8025.
 
 </details>
 
-## Repository
-
-```
-.github/workflows/   CI and CD
-airflow/dags/        the daily DAG
-dbt/                 models and tests
-infra/               Terraform and state bootstrap
-src/                 extractors and Snowflake loader
-```
-
-Design choices are recorded in [DECISION_LOG.md](DECISION_LOG.md).
 
 ## Limitations
 
